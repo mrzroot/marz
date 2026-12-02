@@ -18,6 +18,10 @@
     'demo.sub': 'این همان اسکنر واقعی marz است که به WebAssembly کامپایل شده. فایل‌های نمونه را ویرایش کنید، کد خودتان را بچسبانید یا یک پوشه باز کنید. چیزی آپلود نمی‌شود و همه‌چیز در مرورگر خودتان اجرا می‌شود.',
     'demo.folder': 'باز کردن پوشه…', 'demo.reset': 'بازگشت به نمونه', 'demo.loading': 'در حال بارگذاری اسکنر…',
     'demo.ready': 'اسکنر آماده است · WebAssembly', 'demo.copymd': 'کپی گزارش Markdown', 'demo.fail': 'بارگذاری اسکنر ممکن نشد. صفحه را تازه کنید.',
+    'demo.reading': 'در حال خواندن فایل‌ها در مرورگر…',
+    'demo.emptyfolder': 'فایل قابل خواندنی در این پوشه پیدا نشد. فایل‌های فعلی باز می‌مانند.',
+    'demo.partial': '{n} فایل وارد نشد. برای اسکن کامل از ابزار خط فرمان استفاده کنید.',
+    'demo.filecontent': 'محتوای فایل', 'demo.filelist': 'فایل‌ها', 'demo.countries': 'کشورها',
     'demo.files': '{n} فایل اسکن شد', 'demo.none': 'هیچ سرویس حساسی از پایگاه دانش پیدا نشد. ✓',
     'demo.where': 'محل', 'demo.alts': 'جایگزین', 'demo.fix': 'راه‌حل', 'demo.src': 'منبع',
     'cc.IR': 'ایران', 'cc.CN': 'چین', 'cc.RU': 'روسیه',
@@ -47,6 +51,11 @@
   $$('[data-i18n-html]').forEach(function (el) { EN[el.dataset.i18nHtml] = el.innerHTML; });
   EN['copied'] = 'Copied ✓'; EN['demo.ready'] = 'Scanner ready · WebAssembly'; EN['demo.fail'] = 'Could not load the scanner. Refresh the page.';
   EN['demo.files'] = '{n} files scanned'; EN['demo.none'] = 'No region-sensitive services from the knowledge base found. ✓';
+  EN['demo.loading'] = 'Loading scanner…';
+  EN['demo.reading'] = 'Reading files in your browser…';
+  EN['demo.emptyfolder'] = 'No readable files were found in this folder. Your current files are still open.';
+  EN['demo.partial'] = 'Some files were skipped ({n}). Use the command-line tool to scan the full project.';
+  EN['demo.filecontent'] = 'File content'; EN['demo.filelist'] = 'Files'; EN['demo.countries'] = 'Countries';
   EN['demo.where'] = 'Where'; EN['demo.alts'] = 'Alternatives'; EN['demo.fix'] = 'Fix'; EN['demo.src'] = 'source';
   EN['stamp.bad'] = 'DENIED'; EN['stamp.mid'] = 'ISSUES'; EN['stamp.good'] = 'CLEARED';
 
@@ -57,13 +66,19 @@
     $$('[data-i18n-html]').forEach(function (el) { el.innerHTML = t(el.dataset.i18nHtml); });
     document.title = lang() === 'fa' ? 'مرز (marz) · آیا اپ شما در ایران، چین و روسیه کار می‌کند؟' : 'marz · will your app work in Iran, China and Russia?';
     if (lastResult) render(lastResult);
-    if (window.marz) $('#wasm-status').textContent = t('demo.ready');
+    ta.setAttribute('aria-label', t('demo.filecontent'));
+    fileTabs.setAttribute('aria-label', t('demo.filelist'));
+    $('.chips').setAttribute('aria-label', t('demo.countries'));
+    paintStatus();
     buildBoard(true);
   }
   $('#lang').addEventListener('click', function () {
     var fa = lang() !== 'fa';
     root.lang = fa ? 'fa' : 'en'; root.dir = fa ? 'rtl' : 'ltr';
-    localStorage.setItem('marz-lang', root.lang);
+    try { localStorage.setItem('mrz-lang', root.lang); } catch (error) {}
+    var url = new URL(location.href);
+    url.searchParams.set('lang', root.lang);
+    history.replaceState(history.state, '', url);
     applyLang();
   });
 
@@ -134,31 +149,95 @@
   ];
   var files = SAMPLE.map(function (f) { return { path: f.path, content: f.content }; });
   var cur = 0, lastResult = null, lastMd = '';
-  var ta = $('#src');
+  var ta = $('#src'), fileTabs = $('#file-tabs'), filePanel = $('#file-panel');
+  var folder = $('#folder'), folderStatus = $('#folder-status');
+  var scannerStatus = 'demo.loading', importStatus = '', skippedFiles = 0, importId = 0;
+  function paintStatus() {
+    $('#wasm-status').textContent = t(scannerStatus);
+    folderStatus.hidden = !importStatus;
+    folderStatus.textContent = importStatus ? t(importStatus).replace('{n}', skippedFiles) : '';
+  }
+  function selectFile(i, focus) {
+    cur = i;
+    var tabs = $$('[role=tab]', fileTabs);
+    tabs.forEach(function (tab, tabIndex) {
+      tab.setAttribute('aria-selected', tabIndex === i);
+      tab.tabIndex = tabIndex === i ? 0 : -1;
+    });
+    filePanel.setAttribute('aria-labelledby', tabs[i].id);
+    ta.value = files[i].content;
+    if (focus) tabs[i].focus();
+  }
   function tabs() {
-    var box = $('#file-tabs'); box.innerHTML = '';
+    fileTabs.replaceChildren();
     files.slice(0, 60).forEach(function (f, i) {
       var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', i === cur); b.textContent = f.path; b.title = f.path;
-      b.onclick = function () { cur = i; tabs(); ta.value = files[cur].content; };
-      box.appendChild(b);
+      b.id = 'file-tab-' + i; b.setAttribute('aria-controls', filePanel.id);
+      b.textContent = f.path; b.title = f.path;
+      b.onclick = function () { selectFile(i, false); };
+      b.onkeydown = function (event) {
+        var count = Math.min(60, files.length), next;
+        if (event.key === 'ArrowLeft') next = (i - 1 + count) % count;
+        if (event.key === 'ArrowRight') next = (i + 1) % count;
+        if (event.key === 'Home') next = 0;
+        if (event.key === 'End') next = count - 1;
+        if (next !== undefined) { event.preventDefault(); selectFile(next, true); }
+      };
+      fileTabs.appendChild(b);
     });
-    if (files.length > 60) box.insertAdjacentHTML('beforeend', '<button type="button" disabled>+' + (files.length - 60) + '</button>');
+    if (files.length > 60) fileTabs.insertAdjacentHTML('beforeend', '<button type="button" disabled>+' + (files.length - 60) + '</button>');
+    selectFile(0, false);
   }
-  tabs(); ta.value = files[0].content;
+  tabs();
   var timer;
   ta.addEventListener('input', function () { files[cur].content = ta.value; clearTimeout(timer); timer = setTimeout(scan, 250); });
-  $('#reset').onclick = function () { files = SAMPLE.map(function (f) { return { path: f.path, content: f.content }; }); cur = 0; tabs(); ta.value = files[0].content; scan(); };
-  $$('.chip').forEach(function (c) { c.addEventListener('click', function () { var on = $$('.chip.on'); if (c.classList.contains('on') && on.length === 1) return; c.classList.toggle('on'); scan(); }); });
+  $('#reset').onclick = function () {
+    importId++;
+    importStatus = '';
+    paintStatus();
+    files = SAMPLE.map(function (f) { return { path: f.path, content: f.content }; });
+    tabs(); scan();
+  };
+  $$('.chip').forEach(function (c) { c.addEventListener('click', function () {
+    var on = $$('.chip.on');
+    if (c.classList.contains('on') && on.length === 1) return;
+    c.setAttribute('aria-pressed', c.classList.toggle('on'));
+    scan();
+  }); });
 
   var SKIP = /(^|\/)(node_modules|\.git|vendor|\.venv|venv|dist|build|\.next|Pods|\.gradle|\.dart_tool|target|__pycache__)\//;
   var BIN = /\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|eot|mp4|webm|mp3|pdf|zip|gz|tgz|jar|so|dll|exe|wasm|map|lock)$/i;
-  $('#folder').addEventListener('change', function (e) {
-    var list = Array.prototype.filter.call(e.target.files, function (f) { var p = f.webkitRelativePath || f.name; return !SKIP.test(p) && !BIN.test(p) && f.size < 1 << 20; }).slice(0, 4000);
-    if (!list.length) return;
-    $('#wasm-status').textContent = '…';
-    Promise.all(list.map(function (f) { return f.text().then(function (c) { var p = (f.webkitRelativePath || f.name).split('/').slice(1).join('/') || f.name; return { path: p, content: c }; }, function () { return null; }); }))
-      .then(function (r) { files = r.filter(Boolean); cur = 0; tabs(); ta.value = files.length ? files[0].content : ''; scan(); $('#wasm-status').textContent = t('demo.ready'); });
+  $('#open-folder').onclick = function () { folder.click(); };
+  folder.addEventListener('change', async function () {
+    var selected = Array.from(folder.files);
+    folder.value = '';
+    if (!selected.length) return;
+    var currentImport = ++importId;
+    var bytes = 0, skipped = 0, list = [];
+    var maxFileBytes = 1 << 20, maxTotalBytes = 32 << 20, maxFiles = 4000;
+    selected.forEach(function (file) {
+      var path = (file.webkitRelativePath || file.name).split('/').slice(1).join('/') || file.name;
+      if (SKIP.test(path) || BIN.test(path)) return;
+      if (file.size >= maxFileBytes || bytes + file.size > maxTotalBytes || list.length >= maxFiles) {
+        skipped++; return;
+      }
+      bytes += file.size;
+      list.push({ file: file, path: path });
+    });
+    importStatus = 'demo.reading';
+    paintStatus();
+    var read = [];
+    for (var i = 0; i < list.length; i += 24) {
+      var chunk = await Promise.all(list.slice(i, i + 24).map(function (entry) {
+        return entry.file.text().then(function (content) { return { path: entry.path, content: content }; }, function () { return null; });
+      }));
+      if (currentImport !== importId) return;
+      chunk.forEach(function (entry) { if (entry) read.push(entry); else skipped++; });
+    }
+    skippedFiles = skipped;
+    importStatus = !read.length ? 'demo.emptyfolder' : skipped ? 'demo.partial' : '';
+    paintStatus();
+    if (read.length) { files = read; tabs(); scan(); }
   });
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -192,7 +271,7 @@
   }
   $('#copy-md').onclick = function () { if (lastMd) copyText(lastMd, $('#copy-md')); };
 
-  window.onMarzReady = function () { $('#wasm-status').textContent = t('demo.ready'); scan(); };
+  window.onMarzReady = function () { scannerStatus = 'demo.ready'; paintStatus(); scan(); };
   /* the 5 MB scanner compiles on the main thread: start it only when the demo is near the viewport or the visitor interacts */
   var wasmStarted = false;
   function startWasm() {
@@ -201,9 +280,10 @@
       var go = new Go();
       var load = WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch('marz.wasm'), go.importObject).catch(function () { return fetch('marz.wasm').then(function (r) { return r.arrayBuffer(); }).then(function (b) { return WebAssembly.instantiate(b, go.importObject); }); })
         : fetch('marz.wasm').then(function (r) { return r.arrayBuffer(); }).then(function (b) { return WebAssembly.instantiate(b, go.importObject); });
-      load.then(function (r) { go.run(r.instance); }).catch(function () { $('#wasm-status').textContent = t('demo.fail'); });
-    } else { $('#wasm-status').textContent = t('demo.fail'); }
+      load.then(function (r) { return go.run(r.instance); }).catch(scannerUnavailable);
+    } else { scannerUnavailable(); }
   }
+  function scannerUnavailable() { scannerStatus = 'demo.fail'; paintStatus(); }
   (function lazyWasm() {
     var ev = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
     function go() { ev.forEach(function (e) { removeEventListener(e, go, true); }); if (io) io.disconnect(); startWasm(); }
@@ -213,5 +293,5 @@
     else setTimeout(go, 3000);
   })();
 
-  if (lang() === 'fa') applyLang();
+  applyLang();
 })();
