@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#ecece8" media="(prefers-color-scheme: light)">
 <script>
 (function(){var m0='system';try{m0=localStorage.getItem('mrz-theme')||'system'}catch(e){}if(m0!=='light'&&m0!=='dark')m0='system';var t=m0==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m0;document.documentElement.dataset.theme=t;document.documentElement.setAttribute('data-theme-mode',m0);document.documentElement.style.colorScheme=t;
-var l=localStorage.getItem('marz-lang')||'fa';if(l==='fa'){document.documentElement.lang='fa';document.documentElement.dir='rtl';}})();
+var l=new URLSearchParams(location.search).get('lang');function valid(v){return v==='fa'||v==='en'}try{if(!valid(l))l=localStorage.getItem('mrz-lang');if(!valid(l))l=localStorage.getItem('marz-lang')}catch(e){}if(!valid(l))l=/^fa(?:-|$)/i.test(navigator.language)?'fa':'en';document.documentElement.lang=l;document.documentElement.dir=l==='fa'?'rtl':'ltr'})();
 </script>
 <link rel="stylesheet" href="identity.css"><style>/*mrz-theme-badge*/[data-theme-toggle]{position:relative}
 html[data-theme-mode=system] [data-theme-toggle]::after{content:"A";position:absolute;inset-inline-end:-3px;bottom:-3px;min-width:13px;height:13px;padding:0 2px;box-sizing:border-box;border-radius:7px;font:700 8px/13px system-ui,sans-serif;letter-spacing:0;text-align:center;background:#14181f;color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.55);pointer-events:none}
@@ -22,7 +22,7 @@ html[data-theme=dark][data-theme-mode=system] [data-theme-toggle]::after{backgro
 <link rel="stylesheet" href="mx.css">
 <style id="mx-tokens">:root{--mx-acc:var(--amber);--mx-acc-t:#7a5c00;--mx-on-acc:#111;--mx-fg:var(--ink);--mx-mut:var(--muted);--mx-card:var(--panel);--mx-line:var(--line)}html[data-theme=dark]{--mx-acc-t:var(--amber)}@media (prefers-color-scheme:dark){html:not([data-theme]){--mx-acc-t:var(--amber)}}.mx-sec>h2{font-family:'Rubik Mono One',system-ui,sans-serif;font-weight:400;font-size:clamp(20px,2.6vw,30px);letter-spacing:.02em}</style>
 <link rel="stylesheet" href="portfolio-reframe.css">
-<link rel="stylesheet" href="/assets/studio-mark.css"><script defer src="motion.js"></script></head>
+<script defer src="motion.js"></script></head>
 <body>
 <a class="skip" href="#demo" data-i18n="skip">Skip to the demo</a>
 <header class="top">
@@ -89,19 +89,21 @@ html[data-theme=dark][data-theme-mode=system] [data-theme-toggle]::after{backgro
   </div>
   <div class="demo-grid">
     <div class="editor">
-      <div class="file-tabs" id="file-tabs" role="tablist"></div>
-      <textarea id="src" spellcheck="false" aria-label="File content" dir="ltr"></textarea>
+      <div class="file-tabs" id="file-tabs" role="tablist" aria-label="Files"></div>
+      <div id="file-panel" role="tabpanel"><textarea id="src" spellcheck="false" aria-label="File content" dir="ltr"></textarea></div>
       <div class="editor-bar">
-        <label class="btn ghost"><input type="file" id="folder" webkitdirectory multiple hidden><span data-i18n="demo.folder">Open a folder…</span></label>
+        <input type="file" id="folder" webkitdirectory multiple hidden>
+        <button type="button" class="btn ghost" id="open-folder" data-i18n="demo.folder">Open a folder…</button>
         <button type="button" class="btn ghost" id="reset" data-i18n="demo.reset">Reset sample</button>
-        <span class="status-line" id="wasm-status" data-i18n="demo.loading">Loading scanner…</span>
+        <span class="status-line" id="wasm-status" role="status">Loading scanner…</span>
       </div>
+      <p class="folder-status" id="folder-status" role="status" hidden></p>
     </div>
     <div class="results" aria-live="polite">
       <div class="chips" role="group" aria-label="Countries">
-        <button type="button" class="chip on" data-cc="IR"><span class="flag">🇮🇷</span><span data-i18n="cc.IR">Iran</span></button>
-        <button type="button" class="chip on" data-cc="CN"><span class="flag">🇨🇳</span><span data-i18n="cc.CN">China</span></button>
-        <button type="button" class="chip on" data-cc="RU"><span class="flag">🇷🇺</span><span data-i18n="cc.RU">Russia</span></button>
+        <button type="button" class="chip on" data-cc="IR" aria-pressed="true"><span class="flag" aria-hidden="true">🇮🇷</span><span data-i18n="cc.IR">Iran</span></button>
+        <button type="button" class="chip on" data-cc="CN" aria-pressed="true"><span class="flag" aria-hidden="true">🇨🇳</span><span data-i18n="cc.CN">China</span></button>
+        <button type="button" class="chip on" data-cc="RU" aria-pressed="true"><span class="flag" aria-hidden="true">🇷🇺</span><span data-i18n="cc.RU">Russia</span></button>
       </div>
       <div class="passes" id="passes"></div>
       <div id="findings"></div>
