@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.svg" alt="marz (مرز): will your app work in Iran, China and Russia?" width="100%"></p>
+<p align="center"><a href="https://mrzroot.github.io/marz/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/mrz-banner-dark.svg"><img src=".github/assets/mrz-banner-light.svg" alt="marz (مرز): will your app work in Iran, China and Russia?" width="100%"></picture></a></p>
 
 <div dir="rtl">
 
